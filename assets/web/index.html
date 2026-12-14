@@ -1715,9 +1715,9 @@ function ndStreamUrl(song){
   if(song&&song.blobUrl)return song.blobUrl;
   return ndUrl("stream",{id:song.id});
 }
-async function ndApi(method,params){
+async function ndApi(method,params,timeoutMs){
   var ctrl=window.AbortController?new AbortController():null;
-  var timer=ctrl?setTimeout(function(){ctrl.abort();},25000):null;
+  var timer=ctrl?setTimeout(function(){ctrl.abort();},timeoutMs||25000):null;
   var res;
   try{
     res=await fetch(ndUrl(method,params),ctrl?{signal:ctrl.signal}:{});
@@ -1893,6 +1893,29 @@ function coverInner(obj,glyph){
   return '<span class="glyph">'+esc(glyph||(obj&&obj.glyph)||"♪")+"</span>";
 }
 
+/* Pemantau koneksi: lingkaran status harus responsif tanpa tutup aplikasi.
+   Ping berkala + event online/offline browser + cek saat aplikasi dibuka lagi. */
+var connWatchTimer=null,connChecking=false;
+function ndCheckConn(){
+  if(connChecking||!ND.connected||!ND.server)return;
+  if(typeof navigator!=="undefined"&&navigator.onLine===false){setConn("offline");return;}
+  connChecking=true;
+  ndApi("ping",null,6000).then(function(){setConn("online");})
+    .catch(function(){setConn("offline");})
+    .then(function(){connChecking=false;});
+}
+function startConnWatcher(){
+  if(connWatchTimer)return;
+  window.addEventListener("offline",function(){setConn("offline");});
+  window.addEventListener("online",function(){setConn("connecting");ndCheckConn();});
+  document.addEventListener("visibilitychange",function(){
+    if(!document.hidden)ndCheckConn();
+  });
+  window.addEventListener("focus",function(){ndCheckConn();});
+  connWatchTimer=setInterval(function(){
+    if(!document.hidden)ndCheckConn();
+  },12000);
+}
 /* Indikator koneksi: hijau online, kuning menghubungkan, merah offline.
    Menggantikan notifikasi toast error server yang mengganggu. */
 function setConn(status){
@@ -2007,7 +2030,7 @@ async function ndConnect(server,user,pass){
   var ping=await ndApi("ping");
   ND.version=ping.serverVersion||"";
   await ndLoadLibrary();
-  ND.connected=true;ND.offline=false;
+  ND.connected=true;ND.offline=false;startConnWatcher();
   state.server=ND.server;
   ndSaveCache();restoreDownloads();
   state.username=ND.user;
@@ -4654,7 +4677,7 @@ render();
          Hanya logout manual yang mengakhiri sesi. */
       state.server=sv;state.username=us;
       ND.server=sv;ND.user=us;ND.pass=pw;
-      ND.connected=true;ND.offline=true;state.conn="connecting";
+      ND.connected=true;ND.offline=true;state.conn="connecting";startConnWatcher();
       ndRestoreCache();
       state.loggedIn=true;state.tab="home";state.stack=[];
       render();screen.scrollTop=0;
