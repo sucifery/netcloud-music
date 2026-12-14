@@ -1433,6 +1433,15 @@ background:#000;
   .lyric-line.now{color:var(--accent);background:var(--accent-soft);transform:scale(1.02);transform-origin:left center}
   .lyric-line ruby rt{font-size:11px;font-weight:800;letter-spacing:1.5px;color:var(--accent-d)}
   .lyric-line.now ruby rt{color:var(--accent)}
+
+  /* lirik di depan gambar cover; antrean menempati bekas tempat lirik */
+  .lyrics-overlay{position:absolute;z-index:3;left:14px;right:14px;bottom:34px;
+    background:linear-gradient(180deg,rgba(0,0,0,.18),rgba(0,0,0,.62));
+    color:#fff;text-align:center;padding:14px 16px 12px;border-radius:18px;
+    text-shadow:0 2px 10px rgba(0,0,0,.65)}
+  .lyrics-overlay .lp-cur{font-size:21px;font-weight:800;line-height:1.55}
+  .lyrics-overlay .lp-next{font-size:14.5px;font-weight:600;line-height:1.5;opacity:.85;margin-top:2px}
+  .lyrics-overlay ruby rt{font-size:10.5px;font-weight:700;letter-spacing:1px;color:#fff;opacity:.92}
   /* native app: hide the mock status bar */
   .statusbar{display:none}
 </style>
@@ -3389,6 +3398,11 @@ function viewPlayer(){
         '<button class="'+(isDisliked(s.id)?"on":"")+'" data-act="dislike" data-id="'+s.id+'" aria-pressed="'+isDisliked(s.id)+'" aria-label="'+(isDisliked(s.id)?L("Disliked — remove dislike","Tidak disukai — hapus tanda tidak suka"):L("Dislike this song","Tidak suka lagu ini"))+'">'+ic("thumbDown",27)+'</button>'+
       '</div>'+
       '<button class="pa-dots" data-act="dots" data-id="'+s.id+'" aria-label="'+L("Options for this song","Opsi lagu ini")+'">'+ic("dots",27)+'</button>'+
+      (function(){applyFurigana(s);var ls=lyricsFor(s),li=lyricIndexAt(s,state.position);
+        var cur=li>=0?ls[li]:ls[0],nxt=li+1<ls.length?ls[li+1]:null;
+        return '<button class="lyrics-overlay" data-act="open-lyrics" aria-label="'+L("Open synced lyrics","Buka lirik tersinkron")+'">'+
+        '<span class="lp-cur" id="lpCur" style="display:block">'+(cur.html||esc(cur.text))+'</span>'+
+        '<span class="lp-next" id="lpNext" style="display:block">'+(nxt?(nxt.html||esc(nxt.text)):"")+'</span></button>';})()+
     '</div>'+
     '<div class="pa-title"><h3>'+esc(s.title)+'</h3><br><p class="sub">'+esc(s.artist)+" - "+esc(s.album)+'</p></div>'+
     '<div class="pa-iconrow">'+
@@ -3414,11 +3428,6 @@ function viewPlayer(){
     '</div>'+
     '<button class="pa-audio-info" data-act="open-equalizer" aria-label="'+L("Audio info. Equalizer preset ","Info audio. Preset equalizer ")+esc(state.audio.preset)+", Bass "+state.audio.bass+", Treble "+state.audio.treble+'">'+
       ic("music",15)+'<span>'+(ND.connected?esc(s.suffix||"STREAM")+(s.bitRate?"&nbsp; "+s.bitRate+" KBPS":""):"Demo&nbsp; FLAC&nbsp; 24 BIT&nbsp; 96 KHZ")+'&nbsp; •&nbsp; EQ '+esc(state.audio.preset)+'</span></button>'+
-    (function(){var ls=lyricsFor(s),li=lyricIndexAt(s,state.position);
-      return '<button class="lyrics-preview" data-act="open-lyrics" aria-label="'+L("Open synced lyrics","Buka lirik tersinkron")+'">'+
-      '<span class="lp-label">'+ic("mic",16)+L("LYRICS","LIRIK LAGU")+'</span>'+
-      '<span class="lp-cur" id="lpCur" style="display:block">'+esc(li>=0?ls[li].text:ls[0].text)+'</span>'+
-      '<span class="lp-next" id="lpNext" style="display:block">'+esc(li+1<ls.length?ls[li+1].text:"")+'</span></button>';})()+
     '<div class="queue-title">'+L("Queue","Antrean")+'</div>'+
     state.queue.map(function(q,i){return songRow(q,key,i,false);}).join("")+
   "</div>";
@@ -3557,8 +3566,10 @@ function updateLyricHighlight(){
   var idx=lyricIndexAt(song,state.position);
   var lines=lyricsFor(song);
   var curEl=document.getElementById("lpCur"),nextEl=document.getElementById("lpNext");
-  if(curEl)curEl.textContent=idx>=0?lines[idx].text:lines[0].text;
-  if(nextEl)nextEl.textContent=idx+1<lines.length?lines[idx+1].text:"";
+  var curLine=idx>=0?lines[idx]:lines[0];
+  var nextLine=idx+1<lines.length?lines[idx+1]:null;
+  if(curEl)curEl.innerHTML=curLine.html||esc(curLine.text);
+  if(nextEl)nextEl.innerHTML=nextLine?(nextLine.html||esc(nextLine.text)):"";
   if(idx===lastLyricIdx&&song.id===lastLyricSongId)return;
   lastLyricIdx=idx;lastLyricSongId=song.id;
   document.querySelectorAll(".lyric-line").forEach(function(el,i){
