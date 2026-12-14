@@ -17,6 +17,23 @@ di luar Play Store.
 > manual (sideload). Untuk Play Store nanti perlu *release keystore*
 > sendiri — jangan commit file `*.jks`/`key.properties` ke repo.
 
+## 📱 iPhone / iOS (PWA)
+
+Versi web/PWA ada di folder `docs/` dan diterbitkan lewat **GitHub Pages**:
+
+1. Di repo ini buka **Settings → Pages**.
+2. *Build and deployment*: pilih **Deploy from a branch**, branch **`main`**,
+   folder **`/docs`**, lalu **Save**.
+3. Tunggu ±1 menit, buka **https://sucifery.github.io/netcloud-music/**
+   di **Safari** iPhone.
+4. Ketuk tombol **Share** → **Add to Home Screen** → **Add**.
+
+Ikon NetCloud Music akan muncul di Home Screen dan terbuka layar penuh
+seperti aplikasi, lengkap dengan cache offline (service worker).
+
+> Untuk aplikasi iOS asli (.ipa/TestFlight) tetap perlu akun Apple
+> Developer untuk code signing — lihat bagian iOS di bawah.
+
 ## 🔨 Cara build otomatis (GitHub Actions)
 
 Tidak perlu install Flutter di komputer. Setiap push ke `main`:
