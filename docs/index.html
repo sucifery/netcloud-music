@@ -1457,6 +1457,11 @@ background:#000;
   .conn-dot.offline{background:#ef4444;color:#ef4444}
   .conn-dot.connecting{background:#eab308;color:#eab308;animation:connPulse 1s ease-in-out infinite}
   @keyframes connPulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+  .lyrics-pills{align-items:center}
+  .lyrics-pills .karaoke-btn{flex:none;width:44px;height:44px;min-height:44px;border-radius:50%;
+    padding:0;display:grid;place-items:center}
+  .lyrics-pills .karaoke-btn.on{background:var(--grad);color:var(--on-accent);border-color:transparent}
   /* native app: hide the mock status bar */
   .statusbar{display:none}
 </style>
@@ -2506,7 +2511,7 @@ var screen=document.getElementById("screen"),dock=document.getElementById("dock"
     toastEl=document.getElementById("toast");
 var state={
   loggedIn:false,tab:"home",stack:[],query:"",
-  server:"",username:"",homeRecent:[],homeFrequent:[],homeRandom:[],searchResults:null,conn:"connecting",
+  server:"",username:"",homeRecent:[],homeFrequent:[],homeRandom:[],searchResults:null,conn:"connecting",karaoke:false,
   queue:[],index:-1,playing:false,position:0,shuffle:false,repeat:false,
   favorites:{},dislikes:{},downloads:{},sheet:null,lang:"en",sleepMinutes:0,theme:"netcloud-cinema",
   animeArt:"auto",customAccent:null,customBg:null,bgOpacity:34,
@@ -2569,11 +2574,23 @@ function ensureAudio(){
   trebF.connect(splitter);
   splitter.connect(merger,0,0);
   splitter.connect(widen,1,0);widen.connect(merger,0,1);
-  merger.connect(panner);
+  /* Karaoke vocal cut: L-R membatalkan vokal di tengah stereo. */
+  var karaokeNormal=AC.createGain(),karaokeCut=AC.createGain();
+  karaokeCut.gain.value=0;
+  var kSplit=AC.createChannelSplitter(2),kMerge=AC.createChannelMerger(2);
+  var kL=AC.createGain();kL.gain.value=0.9;
+  var kR=AC.createGain();kR.gain.value=-0.9;
+  merger.connect(karaokeNormal);karaokeNormal.connect(panner);
+  merger.connect(kSplit);
+  kSplit.connect(kL,0,0);kSplit.connect(kR,1,0);
+  kL.connect(kMerge,0,0);kL.connect(kMerge,0,1);
+  kR.connect(kMerge,0,0);kR.connect(kMerge,0,1);
+  kMerge.connect(karaokeCut);karaokeCut.connect(panner);
   panner.connect(analyser);analyser.connect(comp);comp.connect(AC.destination);
   trebF.connect(verb);verb.connect(verbGain);verbGain.connect(comp);
   audioNodes={pre:pre,filters:filters,bass:bassF,treble:trebF,panner:panner,
-    analyser:analyser,comp:comp,verbGain:verbGain,widen:widen};
+    analyser:analyser,comp:comp,verbGain:verbGain,widen:widen,
+    karaokeNormal:karaokeNormal,karaokeCut:karaokeCut};
   applyAudio();
 }
 function applyAudio(){
@@ -2590,6 +2607,10 @@ function applyAudio(){
   if(audioNodes.panner.pan)audioNodes.panner.pan.setTargetAtTime(a.balance/100,t,0.03);
   audioNodes.verbGain.gain.setTargetAtTime(a.reverb/100*0.55,t,0.05);
   if(audioNodes.widen)audioNodes.widen.delayTime.setTargetAtTime(a.stereo/100*0.012,t,0.05);
+  if(audioNodes.karaokeNormal){
+    audioNodes.karaokeNormal.gain.setTargetAtTime(state.karaoke?0:1,t,0.03);
+    audioNodes.karaokeCut.gain.setTargetAtTime(state.karaoke?1:0,t,0.03);
+  }
   audioNodes.comp.threshold.setTargetAtTime(a.limiter?-8:0,t,0.03);
   audioNodes.comp.ratio.setTargetAtTime(a.limiter?14:1,t,0.03);
 }
@@ -3824,6 +3845,7 @@ function viewLyrics(){
   return appbar(L("Lyrics","Lirik lagu"),true)+'<div class="lyrics-wrap">'+
     '<div class="player-pills lyrics-pills">'+
       '<button data-act="open-equalizer">'+ic("sliders",19)+L("Equalizer & effects","Equalizer & efek")+'</button>'+
+      '<button class="karaoke-btn'+(state.karaoke?" on":"")+'" data-act="karaoke-toggle" aria-pressed="'+!!state.karaoke+'" aria-label="'+L("Karaoke: mute vocals","Karaoke: redam vokal")+'" title="'+L("Karaoke: mute vocals","Karaoke: redam vokal")+'">'+ic("mic",20)+'</button>'+
       '<button data-act="back">'+ic("music",19)+L("Back to player","Kembali ke pemutar")+'</button></div>'+
     lines.map(function(l,i){
       return '<button class="lyric-line'+(i===idx?" now":i<idx?" past":"")+'" data-act="lyric-seek" data-id="'+l.time+'">'+
@@ -4505,6 +4527,13 @@ document.getElementById("phone").addEventListener("click",function(e){
       state.shuffle=true;var sq=QUEUES[id]||[];closeSheet();
       if(sq.length)playQueue(sq,Math.floor(Math.random()*sq.length));
       toast(L("Shuffle on","Acak dinyalakan"));return;
+    }
+    if(act==="karaoke-toggle"){
+      state.karaoke=!state.karaoke;
+      ensureAudio();applyAudio();
+      if(streamDirect)toast(L("Karaoke needs the equalizer path — unavailable for this server.","Karaoke butuh jalur equalizer — tidak tersedia untuk server ini."),3600);
+      else toast(state.karaoke?L("Karaoke on — vocals muted, sing along!","Karaoke nyala — vokal diredam, silakan nyanyi!"):L("Karaoke off — vocals back","Karaoke mati — vokal kembali"));
+      renderKeepScroll();return;
     }
     if(act==="open-equalizer"){closeSheet();if(topView()!=="equalizer")go("equalizer");return;}
     if(act==="open-lyrics"){
