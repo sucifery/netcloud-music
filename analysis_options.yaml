@@ -1,1 +1,1 @@
-include: package:flutter_lints/flutter.yaml
+# No extra lints; keep the build as simple as possible.

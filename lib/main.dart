@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
-import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,11 +24,10 @@ class NetCloudMusicApp extends StatelessWidget {
       title: 'NetCloud Music',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        brightness: Brightness.dark,
         scaffoldBackgroundColor: const Color(0xFF070B14),
-        colorScheme: const ColorScheme.dark(
-          primary: Color(0xFF00A4DC),
-          surface: Color(0xFF101A2E),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF00A4DC),
+          brightness: Brightness.dark,
         ),
       ),
       home: const PlayerPage(),
@@ -62,13 +60,6 @@ class _PlayerPageState extends State<PlayerPage> {
         ),
       )
       ..loadFlutterAsset('assets/web/index.html');
-
-    // Allow audio to start from the in-app play button without an
-    // extra user-gesture requirement inside the WebView (Android).
-    final platform = _controller.platform;
-    if (platform is AndroidWebViewController) {
-      platform.setMediaPlaybackRequiresUserGesture(false);
-    }
   }
 
   Future<void> _onBack() async {
