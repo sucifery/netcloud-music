@@ -3145,10 +3145,7 @@ function viewHome(){
   return '<div class="appbar"><span class="brand-mark" aria-hidden="true">'+ic("music",20)+'</span><h2>NetCloud Music</h2>'+
     '</div>'+
     homeSections()+
-    '<div class="section-row"><div class="section">'+L("Latest albums","Album terbaru")+'</div>'+
-      '<button class="section-plus" data-act="create-album" aria-label="'+
-        L("Create a new album","Buat album baru")+
-        '" title="'+L("Create album","Buat album")+'">'+ic("plus",22)+"</button></div>"+
+    '<div class="section">'+L("Latest albums","Album terbaru")+'</div>'+
     '<div class="home-grid">'+newest.map(albumCard).join("")+"</div>"+
     '<div class="section">'+L("Random picks for you","Acak untuk kamu")+'</div><div class="home-grid">'+random.map(albumCard).join("")+"</div>"+
     '<div style="height:28px"></div>';
