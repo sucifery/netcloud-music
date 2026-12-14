@@ -1360,6 +1360,48 @@ background:#000;
     .stage{background:var(--bg)}
     .phone{box-shadow:none}
   }
+
+  /* ---------- gerakan halus (smooth motion) ----------
+     Blur backdrop di banyak kartu/bar membuat WebView menggambar ulang
+     area blur setiap frame scroll -> terasa kasar. Tampilan dipertahankan
+     dengan latar sedikit lebih pekat, tanpa blur. */
+  .screen{-webkit-overflow-scrolling:touch;touch-action:pan-y;scroll-behavior:auto}
+  .home-grid{scroll-snap-type:none;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
+  .home-grid .mini-card,.home-grid>.album-card{scroll-snap-align:none}
+  .appbar{backdrop-filter:none;-webkit-backdrop-filter:none;
+    background:color-mix(in srgb,var(--bg) 93%,transparent)}
+  .dock{backdrop-filter:none;-webkit-backdrop-filter:none}
+  .phone.has-anime-bg .album-card,.phone.has-anime-bg .card,
+  .phone.has-anime-bg .pa-card,.phone.has-anime-bg .lyrics-preview,
+  .phone.has-anime-bg .searchbar .box,.phone.has-anime-bg .player-pills button,
+  .phone.has-anime-bg .pa-pill,.phone.has-anime-bg .toggle-icon,
+  .phone.has-anime-bg .appbar-plus,.phone.has-anime-bg .section-plus,
+  .phone.has-anime-bg .sp-shuffle{
+    background:color-mix(in srgb,var(--panel) 90%,transparent);
+    -webkit-backdrop-filter:none;backdrop-filter:none}
+  .phone.has-anime-bg .theme-card,.phone.has-anime-bg .preset-row button{
+    background:color-mix(in srgb,var(--field) 92%,transparent);
+    -webkit-backdrop-filter:none;backdrop-filter:none}
+  .phone.has-anime-bg .segmented{
+    background:color-mix(in srgb,var(--panel2) 90%,transparent);
+    -webkit-backdrop-filter:none;backdrop-filter:none}
+  /* daftar panjang: lewati render baris di luar layar */
+  .screen .row{content-visibility:auto;contain-intrinsic-size:auto 68px}
+  /* transisi halaman lembut saat pindah layar */
+  @keyframes pageIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+  .screen.nav-anim{animation:pageIn .3s cubic-bezier(.22,.9,.28,1)}
+  /* sheet & toast lebih luwes */
+  .sheet{animation:sheetUp .34s cubic-bezier(.32,.72,0,1);will-change:transform;
+    -webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+  .toast{transition:opacity .28s ease,transform .28s cubic-bezier(.22,.9,.28,1);will-change:transform,opacity}
+  button{-webkit-tap-highlight-color:transparent;transition:transform .13s ease,background-color .15s ease,filter .15s ease}
+  button:active{transform:scale(.97)}
+  .row-main:active,.album-card:active,.nav button:active,.segmented button:active{transform:none}
+  .cover-img{will-change:auto}
+  @media (prefers-reduced-motion:reduce){
+    .screen.nav-anim,.sheet{animation:none}
+    button{transition:none}
+  }
   /* native app: hide the mock status bar */
   .statusbar{display:none}
 </style>
@@ -1788,7 +1830,7 @@ async function ndFetchLyrics(song){
 }
 function coverInner(obj,glyph){
   if(obj&&obj.cover)
-    return '<img class="cover-img" src="'+esc(obj.cover)+'" alt="" loading="lazy" onerror="this.remove()">';
+    return '<img class="cover-img" src="'+esc(obj.cover)+'" alt="" loading="lazy" decoding="async" onerror="this.remove()">';
   return '<span class="glyph">'+esc(glyph||(obj&&obj.glyph)||"♪")+"</span>";
 }
 function ndSaveSession(){
@@ -2879,9 +2921,12 @@ function renderSheet(keepScroll){
 
 /* ================= render ================= */
 function topView(){return state.stack.length?state.stack[state.stack.length-1].view:state.tab;}
-function go(view,data){state.stack.push({view:view,data:data});render();screen.scrollTop=0;}
-function back(){state.stack.pop();render();screen.scrollTop=0;}
-function setTab(tab){state.tab=tab;state.stack=[];render();screen.scrollTop=0;}
+function animateScreen(){
+  screen.classList.remove("nav-anim");void screen.offsetWidth;screen.classList.add("nav-anim");
+}
+function go(view,data){state.stack.push({view:view,data:data});render();screen.scrollTop=0;animateScreen();}
+function back(){state.stack.pop();render();screen.scrollTop=0;animateScreen();}
+function setTab(tab){state.tab=tab;state.stack=[];render();screen.scrollTop=0;animateScreen();}
 
 function appbar(title,withBack){
   return '<div class="appbar">'+(withBack?'<button class="backbtn" data-act="back" aria-label="'+L("Back","Kembali")+'">'+ic("back")+"</button>":"")+
