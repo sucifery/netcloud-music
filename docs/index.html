@@ -1417,6 +1417,13 @@ background:#000;
   .stage{background:var(--bg)}
   .phone{padding-top:max(env(safe-area-inset-top,0px),var(--top-inset,0px))}
   .nav{padding-bottom:calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+
+  .knob-step{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:8px}
+  .knob-step button{width:44px;height:44px;border-radius:50%;font-size:22px;font-weight:800;
+    background:var(--panel2);border:1px solid var(--line);color:var(--ink);display:grid;place-items:center}
+  .knob-step button:active{background:var(--accent-soft)}
+  .knob-step .kv{margin-top:0}
+  .knob{touch-action:none;-webkit-user-select:none;user-select:none}
   /* native app: hide the mock status bar */
   .statusbar{display:none}
 </style>
@@ -3488,7 +3495,10 @@ function viewEqualizer(){
   function knob(key,label){
     var v=a[key],deg=v/10*135;
     return '<div class="knob-box '+key+'"><div class="knob knob-'+key+'" data-knob="'+key+'" style="--arc:'+((v+10)/20*270)+'deg" tabindex="0" role="slider" aria-label="'+label+'" aria-valuemin="-10" aria-valuemax="10" aria-valuenow="'+v+'"><i id="knob-'+key+'" style="transform:rotate('+deg+'deg)"></i></div>'+
-      '<div class="kl">'+label+'</div><div class="kv" id="knobv-'+key+'">'+(v>0?"+":"")+v+'</div></div>';
+      '<div class="kl">'+label+'</div>'+
+      '<div class="knob-step"><button data-knob-step="'+key+':-1" aria-label="'+label+' −">−</button>'+
+      '<span class="kv" id="knobv-'+key+'">'+(v>0?"+":"")+v+'</span>'+
+      '<button data-knob-step="'+key+':1" aria-label="'+label+' +">+</button></div></div>';
   }
   return appbar(L("Equalizer & effects","Equalizer & efek"),true)+'<div class="pa-wrap">'+
     '<div class="pa-card"><div class="pa-head"><h3>'+L("10-band equalizer","Equalizer 10-band")+'</h3>'+
@@ -3507,7 +3517,7 @@ function viewEqualizer(){
       }).join("")+'</div>'+
       '<p class="pa-sub" style="margin:12px 0 0">'+L("Active preset: ","Preset aktif: ")+'<b style="color:var(--accent-d)">'+esc(a.preset)+'</b></p></div>'+
     '<div class="pa-card"><div class="pa-head"><h3>'+L("Tone","Tone")+'</h3></div>'+
-      '<p class="pa-sub">'+L("Drag a big knob up, down, or sideways, or use the arrow keys when it is focused.","Geser knob besar ke atas, bawah, atau samping, atau pakai tombol panah saat knob terfokus.")+'</p>'+
+      '<p class="pa-sub">'+L("Drag a knob slowly up or down (or turn it in a circle), tap − / + for precise steps, double-tap to reset to 0.","Geser knob perlahan ke atas/bawah (atau putar melingkar), ketuk − / + untuk langkah presisi, ketuk dua kali untuk reset ke 0.")+'</p>'+
       '<div class="knobs">'+knob("bass","Bass")+knob("treble","Treble")+'</div></div>'+
     '<div class="pa-card"><div class="pa-head"><h3>'+L("Effects & output","Efek & output")+'</h3></div>'+
       fxRow("balance",L("Balance (L / R)","Balance (L / R)"),a.balance===0?"Center":(a.balance<0?"L "+Math.abs(a.balance):"R "+a.balance),-100,100,1,a.balance)+
@@ -3629,24 +3639,49 @@ function bindEqualizer(){
     });
   });
   document.querySelectorAll("[data-knob]").forEach(function(knob){
-    var key=knob.dataset.knob,startX=0,startY=0,startV=0;
+    var key=knob.dataset.knob,lastTap=0;
+    function fmtV(v){return (v>0?"+":"")+(Math.round(v*2)/2);}
     function paintKnob(){
       var v=state.audio[key];
       var needle=document.getElementById("knob-"+key),val=document.getElementById("knobv-"+key);
       if(needle)needle.style.transform="rotate("+(v/10*135)+"deg)";
       knob.style.setProperty("--arc",((v+10)/20*270)+"deg");
-      if(val)val.textContent=(v>0?"+":"")+v;
+      if(val)val.textContent=fmtV(v);
       knob.setAttribute("aria-valuenow",v);
+    }
+    function setKnob(v){
+      v=Math.max(-10,Math.min(10,Math.round(v*2)/2));
+      if(v!==state.audio[key]){
+        state.audio[key]=v;
+        ensureAudio();applyAudio();paintKnob();
+        if(navigator.vibrate)navigator.vibrate(6);
+      }
     }
     knob.addEventListener("pointerdown",function(e){
       e.preventDefault();
       try{knob.setPointerCapture(e.pointerId);}catch(err){}
-      startX=e.clientX;startY=e.clientY;startV=state.audio[key];
+      var now=Date.now();
+      if(now-lastTap<320){lastTap=0;setKnob(0);return;}
+      lastTap=now;
+      var rect=knob.getBoundingClientRect();
+      var cx=rect.left+rect.width/2,cy=rect.top+rect.height/2;
+      var startX=e.clientX,startY=e.clientY,startV=state.audio[key];
+      var lastAngle=Math.atan2(e.clientY-cy,e.clientX-cx),turned=0;
+      var radius=Math.hypot(e.clientX-cx,e.clientY-cy);
       knob.classList.add("dragging");
       function move(ev){
-        var delta=(startY-ev.clientY)+(ev.clientX-startX)*0.5;
-        state.audio[key]=Math.max(-10,Math.min(10,Math.round(startV+delta/4)));
-        ensureAudio();applyAudio();paintKnob();
+        var angle=Math.atan2(ev.clientY-cy,ev.clientX-cx);
+        var dAngle=angle-lastAngle;
+        if(dAngle>Math.PI)dAngle-=2*Math.PI;
+        if(dAngle<-Math.PI)dAngle+=2*Math.PI;
+        lastAngle=angle;turned+=dAngle;
+        /* Putaran melingkar: 270 derajat = rentang penuh 20.
+           Geser vertikal lembut: 14px = 1 langkah. Yang dipakai yang
+           gerakannya paling besar, jadi tidak saling melawan. */
+        var byTurn=radius>26?turned/(Math.PI*1.5)*20:0;
+        var byDrag=((startY-ev.clientY)+(ev.clientX-startX)*0.25)/14;
+        var delta=Math.abs(byTurn)>Math.abs(byDrag)?byTurn:byDrag;
+        setKnob(startV+delta);
       }
       function up(){
         knob.classList.remove("dragging");
@@ -3659,8 +3694,13 @@ function bindEqualizer(){
       knob.addEventListener("pointercancel",up);
     });
     knob.addEventListener("keydown",function(e){
-      if(e.key==="ArrowUp"||e.key==="ArrowRight"){state.audio[key]=Math.min(10,state.audio[key]+1);ensureAudio();applyAudio();paintKnob();e.preventDefault();}
-      if(e.key==="ArrowDown"||e.key==="ArrowLeft"){state.audio[key]=Math.max(-10,state.audio[key]-1);ensureAudio();applyAudio();paintKnob();e.preventDefault();}
+      if(e.key==="ArrowUp"||e.key==="ArrowRight"){setKnob(state.audio[key]+0.5);e.preventDefault();}
+      if(e.key==="ArrowDown"||e.key==="ArrowLeft"){setKnob(state.audio[key]-0.5);e.preventDefault();}
+    });
+    document.querySelectorAll('[data-knob-step^="'+key+':"]').forEach(function(btn){
+      btn.addEventListener("click",function(){
+        setKnob(state.audio[key]+(btn.dataset.knobStep.endsWith(":-1")?-1:1));
+      });
     });
   });
   document.querySelectorAll("[data-fx]").forEach(function(input){
