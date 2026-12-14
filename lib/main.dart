@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -60,14 +62,29 @@ class _PlayerPageState extends State<PlayerPage> {
         ),
       )
       ..loadFlutterAsset('assets/web/index.html');
+
+    final platform = _controller.platform;
+    if (platform is AndroidWebViewController) {
+      platform.setMediaPlaybackRequiresUserGesture(false);
+    }
   }
 
   Future<void> _onBack() async {
-    if (await _controller.canGoBack()) {
-      await _controller.goBack();
-    } else if (mounted) {
-      await SystemNavigator.pop();
+    // Tutup sheet / kembali lewat tombol back bawaan UI NetCloud bila ada.
+    try {
+      final res = await _controller.runJavaScriptReturningResult(
+        "(function(){"
+        "var b=document.querySelector('.sheet-backdrop:not(.hidden)');"
+        "if(b){b.click();return true;}"
+        "var back=document.querySelector('.backbtn');"
+        "if(back){back.click();return true;}"
+        "return false;})();",
+      );
+      if (res.toString() == 'true') return;
+    } catch (_) {
+      // Abaikan, lanjut keluar aplikasi.
     }
+    await SystemNavigator.pop();
   }
 
   @override

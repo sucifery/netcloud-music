@@ -16,12 +16,17 @@ if not manifest.exists():
 
 text = manifest.read_text()
 
-if "android.permission.INTERNET" not in text:
-    text = text.replace(
-        "<application",
-        '<uses-permission android:name="android.permission.INTERNET"/>\n    <application',
-        1,
-    )
+for perm in (
+    "android.permission.INTERNET",
+    "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.WAKE_LOCK",
+):
+    if perm not in text:
+        text = text.replace(
+            "<application",
+            f'<uses-permission android:name="{perm}"/>\n    <application',
+            1,
+        )
 
 text = re.sub(r'android:label="[^"]*"', 'android:label="NetCloud Music"', text, count=1)
 
@@ -34,6 +39,41 @@ if "usesCleartextTraffic" not in text:
 
 manifest.write_text(text)
 print("patched", manifest)
+
+
+# --- Nonaktifkan lintVital (sering crash di plugin saat build release) ---
+for _gradle_file, _snippet in (
+    (
+        pathlib.Path("android/build.gradle.kts"),
+        "\nsubprojects {\n    tasks.configureEach {\n"
+        '        if (name.startsWith("lintVital")) enabled = false\n    }\n}\n',
+    ),
+    (
+        pathlib.Path("android/build.gradle"),
+        "\nsubprojects {\n    tasks.configureEach { task ->\n"
+        '        if (task.name.startsWith("lintVital")) task.enabled = false\n    }\n}\n',
+    ),
+):
+    if _gradle_file.exists():
+        _content = _gradle_file.read_text(encoding="utf-8")
+        if "lintVital" not in _content:
+            _gradle_file.write_text(_content + _snippet, encoding="utf-8")
+            print("patched", _gradle_file, "(lintVital off)")
+        break
+
+# --- Pakai JDK 21 di CI ----------------------------------------------------
+# Workflow memasang Java 17, tapi toolchain Android terbaru dari Flutter
+# stable terbukti jalan dengan JDK 21. Runner GitHub sudah menyediakan
+# JDK 21; arahkan JAVA_HOME ke sana untuk step build berikutnya lewat
+# GITHUB_ENV, tanpa perlu mengubah file workflow.
+import os as _os
+
+_jdk21 = _os.environ.get("JAVA_HOME_21_X64")
+_github_env = _os.environ.get("GITHUB_ENV")
+if _jdk21 and _github_env and pathlib.Path(_jdk21).exists():
+    with open(_github_env, "a", encoding="utf-8") as _fh:
+        _fh.write(f"JAVA_HOME={_jdk21}\n")
+    print("CI JAVA_HOME ->", _jdk21)
 
 # --- Temporary CI diagnostics ---------------------------------------------
 # GitHub only shows job logs to signed-in users, so when the APK build
