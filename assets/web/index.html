@@ -1442,6 +1442,14 @@ background:#000;
     z-index:6;padding:8px 0 10px;margin:0 0 6px;
     background:color-mix(in srgb,var(--bg) 88%,transparent)}
   .lyrics-pills button{padding:8px 10px;min-height:38px;font-size:13.5px;border-radius:999px}
+
+  /* lingkaran status koneksi di samping NetCloud Music */
+  .conn-dot{width:11px;height:11px;border-radius:50%;flex:none;align-self:center;
+    box-shadow:0 0 0 3px color-mix(in srgb,currentColor 12%,transparent)}
+  .conn-dot.online{background:#22c55e;color:#22c55e}
+  .conn-dot.offline{background:#ef4444;color:#ef4444}
+  .conn-dot.connecting{background:#eab308;color:#eab308;animation:connPulse 1s ease-in-out infinite}
+  @keyframes connPulse{0%,100%{opacity:1}50%{opacity:.35}}
   /* native app: hide the mock status bar */
   .statusbar{display:none}
 </style>
@@ -1708,7 +1716,13 @@ async function ndApi(method,params){
   var res;
   try{
     res=await fetch(ndUrl(method,params),ctrl?{signal:ctrl.signal}:{});
-  }finally{if(timer)clearTimeout(timer);}
+  }catch(e){
+    if(timer)clearTimeout(timer);
+    setConn("offline");
+    throw e;
+  }
+  if(timer)clearTimeout(timer);
+  setConn("online");
   if(!res.ok)throw new Error("HTTP "+res.status);
   var data=await res.json();
   var resp=data&&data["subsonic-response"];
@@ -1874,6 +1888,17 @@ function coverInner(obj,glyph){
   return '<span class="glyph">'+esc(glyph||(obj&&obj.glyph)||"♪")+"</span>";
 }
 
+/* Indikator koneksi: hijau online, kuning menghubungkan, merah offline.
+   Menggantikan notifikasi toast error server yang mengganggu. */
+function setConn(status){
+  if(typeof state!=="undefined")state.conn=status;
+  ND.offline=status!=="online";
+  var dot=document.getElementById("connDot");
+  if(dot){
+    dot.className="conn-dot "+status;
+    dot.title=status==="online"?"Online":status==="connecting"?"Menghubungkan ke server…":"Offline";
+  }
+}
 /* Cache katalog + unduhan persisten: tetap login & bisa putar lagu
    unduhan walau offline / aplikasi ditutup, sampai logout manual. */
 function ndSaveCache(){
@@ -2474,7 +2499,7 @@ var screen=document.getElementById("screen"),dock=document.getElementById("dock"
     toastEl=document.getElementById("toast");
 var state={
   loggedIn:false,tab:"home",stack:[],query:"",
-  server:"",username:"",homeRecent:[],homeFrequent:[],homeRandom:[],searchResults:null,
+  server:"",username:"",homeRecent:[],homeFrequent:[],homeRandom:[],searchResults:null,conn:"connecting",
   queue:[],index:-1,playing:false,position:0,shuffle:false,repeat:false,
   favorites:{},dislikes:{},downloads:{},sheet:null,lang:"en",sleepMinutes:0,theme:"netcloud-cinema",
   animeArt:"auto",customAccent:null,customBg:null,bgOpacity:34,
@@ -2487,6 +2512,10 @@ var state={
 };
 var toastTimer=null;
 function toast(msg,ms){
+  if(/Could not reach the server|Tidak bisa menjangkau server|Mode offline|Offline mode|^(Connected to|Terhubung ke) /.test(msg)){
+    if(/Could not reach|Tidak bisa menjangkau|offline/i.test(msg))setConn("offline");
+    return;
+  }
   toastEl.textContent=msg;toastEl.classList.add("show");
   clearTimeout(toastTimer);toastTimer=setTimeout(function(){toastEl.classList.remove("show");},ms||2200);
 }
@@ -3248,6 +3277,8 @@ function viewHome(){
     ? state.homeRandom.map(function(id){return albumById(id);}).filter(Boolean).slice(0,12)
     : ALBUMS.slice(4).concat(ALBUMS.slice(0,4));
   return '<div class="appbar"><span class="brand-mark" aria-hidden="true">'+ic("music",20)+'</span><h2>NetCloud Music</h2>'+
+    '<span id="connDot" class="conn-dot '+(state.conn||"connecting")+'" role="img" aria-label="'+
+      (state.conn==="online"?"Online":state.conn==="offline"?"Offline":L("Connecting to server","Menghubungkan ke server"))+'"></span>'+
     '</div>'+
     homeSections()+
     '<div class="section">'+L("Latest albums","Album terbaru")+'</div>'+
@@ -4061,6 +4092,7 @@ function bindLogin(){
       err.textContent=L("Server URL, username, and password are all required.","URL server, username, dan password wajib diisi.");
       err.style.display="block";return;
     }
+    setConn("connecting");
     btn.disabled=true;btn.innerHTML='<span class="spin"></span>'+L("Connecting…","Menghubungkan…");
     err.style.display="none";
     try{
@@ -4563,7 +4595,7 @@ render();
          Hanya logout manual yang mengakhiri sesi. */
       state.server=sv;state.username=us;
       ND.server=sv;ND.user=us;ND.pass=pw;
-      ND.connected=true;ND.offline=true;
+      ND.connected=true;ND.offline=true;state.conn="connecting";
       ndRestoreCache();
       state.loggedIn=true;state.tab="home";state.stack=[];
       render();screen.scrollTop=0;
@@ -4572,7 +4604,7 @@ render();
         renderKeepScroll();
         toast(L("Connected to ","Terhubung ke ")+ND.server.replace(/^https?:\/\//,"")+L(" as "," sebagai ")+ND.user,3200);
       }).catch(function(e){
-        ND.offline=true;renderKeepScroll();
+        setConn("offline");renderKeepScroll();
         toast(L("Offline mode — still signed in. Downloaded songs keep playing.","Mode offline — tetap login. Lagu unduhan tetap bisa diputar."),4200);
       });
     }else if(savedLang){render();}
