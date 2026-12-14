@@ -1,7 +1,7 @@
 /* NetCloud Music PWA service worker.
    Caches the app shell so the installed PWA opens instantly and works
    offline for the demo catalog. Bump CACHE when the UI changes. */
-const CACHE = "netcloud-music-v15";
+const CACHE = "netcloud-music-v16";
 const ASSETS = [
   ".",
   "index.html",

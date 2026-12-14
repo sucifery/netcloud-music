@@ -1,9 +1,71 @@
 import 'dart:convert';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
+
+
+/// Handler notifikasi media Android: panel pemutar di quick settings /
+/// lock screen menampilkan lagu yang sedang dimainkan, tombol
+/// play/pause/next/back diteruskan ke pemutar web di dalam aplikasi.
+class NetCloudAudioHandler extends BaseAudioHandler {
+  void Function(String js)? runJs;
+
+  void _call(String fn) => runJs?.call('if(window.$fn)window.$fn();');
+
+  @override
+  Future<void> play() async => _call('ncPlay');
+
+  @override
+  Future<void> pause() async => _call('ncPause');
+
+  @override
+  Future<void> skipToNext() async => _call('ncNext');
+
+  @override
+  Future<void> skipToPrevious() async => _call('ncPrev');
+
+  @override
+  Future<void> seek(Duration position) async =>
+      runJs?.call('if(window.ncSeek)window.ncSeek(${position.inSeconds});');
+
+  void updateFromWeb(Map<String, dynamic> data) {
+    final title = (data['title'] as String?) ?? '';
+    if (title.isNotEmpty) {
+      final cover = (data['cover'] as String?) ?? '';
+      mediaItem.add(MediaItem(
+        id: (data['id'] as String?) ?? title,
+        title: title,
+        artist: (data['artist'] as String?) ?? '',
+        album: (data['album'] as String?) ?? '',
+        duration: Duration(seconds: (data['duration'] as num?)?.toInt() ?? 0),
+        artUri: cover.isNotEmpty ? Uri.tryParse(cover) : null,
+      ));
+    }
+    final playing = data['playing'] == true;
+    playbackState.add(PlaybackState(
+      controls: [
+        MediaControl.skipToPrevious,
+        if (playing) MediaControl.pause else MediaControl.play,
+        MediaControl.skipToNext,
+      ],
+      systemActions: const {
+        MediaAction.seek,
+        MediaAction.seekForward,
+        MediaAction.seekBackward,
+      },
+      androidCompactActionIndices: const [0, 1, 2],
+      processingState: AudioProcessingState.ready,
+      playing: playing,
+      updatePosition:
+          Duration(seconds: (data['position'] as num?)?.toInt() ?? 0),
+    ));
+  }
+}
+
+late final NetCloudAudioHandler audioHandler;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,6 +80,14 @@ Future<void> main() async {
       systemNavigationBarColor: Colors.transparent,
       systemNavigationBarDividerColor: Colors.transparent,
       systemNavigationBarIconBrightness: Brightness.light,
+    ),
+  );
+  audioHandler = await AudioService.init(
+    builder: () => NetCloudAudioHandler(),
+    config: const AudioServiceConfig(
+      androidNotificationChannelId: 'netcloud_music_playback',
+      androidNotificationChannelName: 'Pemutaran musik',
+      androidStopForegroundOnPause: false,
     ),
   );
   runApp(const NetCloudMusicApp());
@@ -69,6 +139,10 @@ class _PlayerPageState extends State<PlayerPage> {
   void _onThemeMessage(JavaScriptMessage message) {
     try {
       final data = jsonDecode(message.message) as Map<String, dynamic>;
+      if (data['type'] == 'playback') {
+        audioHandler.updateFromWeb(data);
+        return;
+      }
       final bg = _parseHex(data['bg']) ?? _bgColor;
       final panel = _parseHex(data['panel']) ?? bg;
       final dark = data['dark'] == true;
@@ -134,6 +208,7 @@ class _PlayerPageState extends State<PlayerPage> {
       )
       ..loadFlutterAsset('assets/web/index.html');
 
+    audioHandler.runJs = (js) => _controller.runJavaScript(js);
     final platform = _controller.platform;
     if (platform is AndroidWebViewController) {
       platform.setMediaPlaybackRequiresUserGesture(false);

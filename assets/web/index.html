@@ -2691,11 +2691,35 @@ function stopAudio(){clearInterval(schedTimer);schedTimer=null;if(streamEl)strea
 
 /* ================= player logic ================= */
 var tickTimer=null,lastTick=0;
+/* Jembatan ke notifikasi media Android (panel "Not playing" + tombol
+   play/next/back di notifikasi & lock screen). */
+var lastNativeNotify=0;
+function notifyNativePlayback(force){
+  try{
+    if(!window.NetCloudNative)return;
+    var now=Date.now();
+    if(!force&&now-lastNativeNotify<1000)return;
+    lastNativeNotify=now;
+    var s=current();
+    NetCloudNative.postMessage(JSON.stringify({
+      type:"playback",
+      id:s?s.id:"",title:s?s.title:"",artist:s?s.artist:"",album:s?s.album:"",
+      cover:s&&s.cover?s.cover:"",playing:!!state.playing,
+      position:Math.round(state.position||0),duration:s?Math.round(s.duration||0):0
+    }));
+  }catch(e){}
+}
+window.ncPlay=function(){if(current()&&!state.playing)togglePlay();notifyNativePlayback(true);};
+window.ncPause=function(){if(current()&&state.playing)togglePlay();notifyNativePlayback(true);};
+window.ncNext=function(){next(false);notifyNativePlayback(true);};
+window.ncPrev=function(){prev();notifyNativePlayback(true);};
+window.ncSeek=function(sec){seek(+sec||0);notifyNativePlayback(true);};
 function playQueue(songs,index){
   state.queue=songs.slice();state.index=index;state.position=0;state.playing=true;
   recordPlay(current());
   startAudio(0);startTick();renderMini();refreshRows();
   var s=current();if(s)toast(L("Playing: ","Memutar: ")+s.title);
+  notifyNativePlayback(true);
   if(topView()==="player")render();
   else if(!state.stack.length&&state.tab==="home")renderKeepScroll();
 }
@@ -2704,6 +2728,7 @@ function togglePlay(){
   state.playing=!state.playing;
   if(state.playing){startAudio(state.position);startTick();}
   else{stopAudio();}
+  notifyNativePlayback(true);
   renderMini();refreshRows();
   if(topView()==="player")render();
 }
@@ -2726,6 +2751,7 @@ function next(auto){
     master.gain.linearRampToValueAtTime(base,ct+Math.min(state.audio.crossfade,4));
   }
   if(state.playing)startAudio(0);
+  notifyNativePlayback(true);
   renderMini();refreshRows();
   if(topView()==="player")render();
 }
@@ -2735,6 +2761,7 @@ function prev(){
   state.index=(state.index-1+state.queue.length)%state.queue.length;
   state.position=0;recordPlay(current());
   if(state.playing)startAudio(0);
+  notifyNativePlayback(true);
   renderMini();refreshRows();
   if(topView()==="player")render();
 }
@@ -2743,6 +2770,7 @@ function seek(sec){
   state.position=Math.min(Math.max(0,sec),Math.max(0.1,s.duration-0.1));
   if(ND.connected&&streamEl&&streamSongId===s.id){try{streamEl.currentTime=state.position;}catch(e){}}
   else if(state.playing)startAudio(state.position);
+  notifyNativePlayback(true);
   updateProgress();
 }
 function startTick(){
@@ -2760,6 +2788,7 @@ function startTick(){
         if(state.position>=s.duration){next(true);return;}
       }
       updateProgress();
+      notifyNativePlayback(false);
     }
   },200);
 }
