@@ -1420,6 +1420,12 @@ background:#000;
 
   /* background anime pas di layar: gambar utuh, tidak terpotong/terlalu besar */
   .anime-bg img{object-fit:contain;object-position:center 40%}
+
+  /* lirik karaoke: baris aktif berwarna aksen, furigana katakana di atas kanji */
+  .lyric-line{line-height:1.7;transition:color .35s ease,background .35s ease,transform .35s ease}
+  .lyric-line.now{color:var(--accent);background:var(--accent-soft);transform:scale(1.02);transform-origin:left center}
+  .lyric-line ruby rt{font-size:11px;font-weight:800;letter-spacing:1.5px;color:var(--accent-d)}
+  .lyric-line.now ruby rt{color:var(--accent)}
   /* native app: hide the mock status bar */
   .statusbar{display:none}
 </style>
@@ -1828,7 +1834,7 @@ async function ndFetchLyrics(song){
     var list=ndAsArray(resp.lyricsList&&resp.lyricsList.structuredLyrics);
     if(list.length&&list[0].line){
       song.lyricsLines=ndAsArray(list[0].line).map(function(l){
-        return {t:(l.start||0)/1000,text:l.value||""};
+        return {time:(l.start||0)/1000,text:l.value||""};
       }).filter(function(l){return l.text;});
       if(song.lyricsLines.length)return;
     }
@@ -1840,7 +1846,7 @@ async function ndFetchLyrics(song){
       if(text){
         var lines=text.split(/\n/).map(function(x){return x.trim();}).filter(Boolean);
         var dur=song.duration||lines.length*4;
-        song.lyricsLines=lines.map(function(x,i){return {t:dur*i/Math.max(1,lines.length),text:x};});
+        song.lyricsLines=lines.map(function(x,i){return {time:dur*i/Math.max(1,lines.length),text:x};});
       }
     }catch(e2){/* tidak ada lirik di server */}
   }
@@ -3447,7 +3453,7 @@ function resetAudio(){
 function lyricsFor(song){
   if(ND.connected){
     if(song.lyricsLines&&song.lyricsLines.length)return song.lyricsLines;
-    return [{t:0,text:L("No lyrics on the server for this song.","Tidak ada lirik di server untuk lagu ini.")}];
+    return [{time:0,text:L("No lyrics on the server for this song.","Tidak ada lirik di server untuk lagu ini.")}];
   }
   var t=song.title,a=song.artist;
   var lines=state.lang==="id"?[
@@ -3481,6 +3487,51 @@ function lyricsFor(song){
   return lines.map(function(text,i){
     return {time:start+span*i/lines.length,text:text};
   });
+}
+
+/* Furigana katakana di atas kanji untuk lirik bahasa Jepang.
+   Mesin Kuroshiro + kamus Kuromoji dimuat sekali dari CDN hanya saat
+   ada lirik berkanji; kalau offline/gagal, lirik tampil biasa. */
+var furiPromise=null;
+function loadScriptOnce(src){
+  return new Promise(function(resolve,reject){
+    var el=document.createElement("script");
+    el.src=src;el.onload=resolve;el.onerror=reject;
+    document.head.appendChild(el);
+  });
+}
+function ensureFurigana(){
+  if(furiPromise)return furiPromise;
+  furiPromise=(async function(){
+    await loadScriptOnce("https://cdn.jsdelivr.net/npm/kuroshiro@1.2.0/dist/kuroshiro.min.js");
+    await loadScriptOnce("https://cdn.jsdelivr.net/npm/kuroshiro-analyzer-kuromoji@1.1.0/dist/kuroshiro-analyzer-kuromoji.min.js");
+    var kuroshiro=new Kuroshiro();
+    await kuroshiro.init(new KuromojiAnalyzer({
+      dictPath:"https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/dict/"}));
+    return kuroshiro;
+  })();
+  furiPromise.catch(function(){furiPromise=null;});
+  return furiPromise;
+}
+async function applyFurigana(song){
+  if(!song||song.furiDone||song.furiLoading)return;
+  var lines=song.lyricsLines;
+  if(!lines||!lines.length)return;
+  var hasKanji=lines.some(function(l){return /[\u3400-\u9fff]/.test(l.text);});
+  if(!hasKanji){song.furiDone=true;return;}
+  song.furiLoading=true;
+  try{
+    var kuroshiro=await ensureFurigana();
+    for(var i=0;i<lines.length;i++){
+      var clean=lines[i].text.replace(/[<>&"]/g,"");
+      if(/[\u3400-\u9fff]/.test(clean)){
+        lines[i].html=await kuroshiro.convert(clean,{to:"katakana",mode:"furigana"});
+      }
+    }
+    song.furiDone=true;
+    if(current()&&current().id===song.id&&topView()==="lyrics")renderKeepScroll();
+  }catch(e){/* tetap tampil tanpa furigana */}
+  song.furiLoading=false;
 }
 function lyricIndexAt(song,pos){
   var lines=lyricsFor(song),idx=-1;
@@ -3589,6 +3640,7 @@ function viewLyrics(){
   if(!song)return appbar(L("Lyrics","Lirik lagu"),true)+
     '<div class="empty">'+L("Play a song first, then open its lyrics here.","Putar lagu dulu, lalu buka liriknya di sini.")+'</div>';
   var lines=lyricsFor(song),idx=lyricIndexAt(song,state.position);
+  applyFurigana(song);
   return appbar(L("Lyrics","Lirik lagu"),true)+'<div class="lyrics-wrap">'+
     '<div class="lyrics-song"><span class="thumb" style="'+coverStyle(song.hue)+'"><span class="glyph">'+esc(song.glyph)+'</span></span>'+
       '<span style="flex:1;min-width:0"><span style="display:block;font-weight:700;font-size:17px">'+esc(song.title)+'</span>'+
@@ -3599,7 +3651,7 @@ function viewLyrics(){
       '<button data-act="back">'+ic("music",19)+L("Back to player","Kembali ke pemutar")+'</button></div>'+
     lines.map(function(l,i){
       return '<button class="lyric-line'+(i===idx?" now":i<idx?" past":"")+'" data-act="lyric-seek" data-id="'+l.time+'">'+
-        '<span class="lt">'+fmt(l.time)+'</span>'+esc(l.text)+'</button>';
+        (l.html||esc(l.text))+'</button>';
     }).join("")+
     '<p class="lyrics-note">'+L("Synced lyrics — the line being sung is highlighted and scrolls automatically. Tap any line to jump to that part of the song.",
       "Lirik tersinkron — baris yang sedang dinyanyikan disorot dan bergulir otomatis. Ketuk baris mana pun untuk melompat ke bagian lagu itu.")+'</p>'+
