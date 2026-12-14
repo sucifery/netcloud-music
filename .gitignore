@@ -1,0 +1,21 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+build/
+pubspec.lock
+
+# Generated platform folders (created by CI via `flutter create`).
+# Remove these two lines if you later want to commit custom native code.
+android/
+ios/
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Local signing secrets — never commit these
+*.jks
+*.keystore
+key.properties
