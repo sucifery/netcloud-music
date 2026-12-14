@@ -3486,7 +3486,7 @@ function lyricsFor(song){
   });
 }
 
-/* Furigana katakana di atas kanji untuk lirik bahasa Jepang.
+/* Furigana hiragana di atas kanji untuk lirik bahasa Jepang.
    Kamus bacaan kanji tertanam langsung di aplikasi (offline, instan),
    plus pengecualian kata-kata yang sering muncul di lirik. */
 var KANJI_READINGS=(function(){
@@ -3497,6 +3497,11 @@ var KANJI_READINGS=(function(){
   return map;
 })();
 var FURI_EXCEPTIONS={"明日": "アシタ", "今日": "キョウ", "昨日": "キノウ", "大人": "オトナ", "一人": "ヒトリ", "二人": "フタリ", "自分": "ジブン", "言葉": "コトバ", "気持ち": "キモチ", "世界": "セカイ", "時間": "ジカン", "未来": "ミライ", "過去": "カコ", "現在": "ゲンザイ", "永遠": "エイエン", "運命": "ウンメイ", "奇跡": "キセキ", "約束": "ヤクソク", "記憶": "キオク", "心": "ココロ", "涙": "ナミダ", "笑顔": "エガオ", "孤独": "コドク", "寂し": "サビシ", "生き": "イキ", "愛し": "アイシ", "愛する": "アイスル", "歌う": "ウタウ", "聞こえ": "キコエ", "問い": "トイ", "夢": "ユメ", "君": "キミ", "僕": "ボク", "私": "ワタシ", "あなた": "アナタ", "声": "コエ", "光": "ヒカリ", "闇": "ヤミ", "空": "ソラ", "海": "ウミ", "星": "ホシ", "月": "ツキ", "太陽": "タイヨウ", "風": "カゼ", "雨": "アメ", "雪": "ユキ", "花": "ハナ", "桜": "サクラ", "春": "ハル", "夏": "ナツ", "秋": "アキ", "冬": "フユ", "夜": "ヨル", "朝": "アサ", "夕方": "ユウガタ", "故郷": "フルサト", "場所": "バショ", "名前": "ナマエ", "理由": "リユウ", "真実": "シンジツ", "嘘": "ウソ", "希望": "キボウ", "絶望": "ゼツボウ", "自由": "ジユウ", "幸せ": "シアワセ", "悲し": "カナシ", "嬉し": "ウレシ", "楽し": "タノシ", "苦し": "クルシ", "切な": "セツナ", "優し": "ヤサシ", "強く": "ツヨク", "弱く": "ヨワク", "遠く": "トオク", "近く": "チカク", "高く": "タカク", "早く": "ハヤク", "永く": "ナガク", "全て": "スベテ", "何も": "ナニモ", "誰も": "ダレモ", "何故": "ナゼ", "何処": "ドコ", "嗚呼": "アア", "出会": "デア", "別れ": "ワカレ", "始ま": "ハジマ", "終わ": "オワ", "続く": "ツヅク", "消え": "キエ", "残る": "ノコル", "届く": "トドク", "届け": "トドケ", "伝え": "ツタエ", "願う": "ネガウ", "祈る": "イノル", "信じ": "シンジ", "忘れ": "ワスレ", "思い": "オモイ", "想い": "オモイ", "感じ": "カンジ", "見え": "ミエ", "見た": "ミタ", "行く": "イク", "来る": "クル", "帰る": "カエル", "歩く": "アルク", "走る": "ハシル", "飛ぶ": "トブ", "泣く": "ナク", "笑う": "ワラウ", "叫ぶ": "サケブ", "眠る": "ネムル", "起き": "オキ", "僕ら": "ボクラ", "中": "ナカ", "中心": "チュウシン", "中学": "チュウガク", "中国": "チュウゴク", "来な": "コナ", "来て": "キテ", "来た": "キタ", "行って": "イッテ", "行った": "イッタ", "今日も": "キョウモ"};
+function kata2hira(t){
+  return t.replace(/[\u30a1-\u30f6]/g,function(c){
+    return String.fromCharCode(c.charCodeAt(0)-0x60);
+  });
+}
 function furiganaHtml(text){
   var out="",i=0;
   function isKanji(ch){return ch>="\u3400"&&ch<="\u9fff";}
@@ -3508,7 +3513,7 @@ function furiganaHtml(text){
       if(FURI_EXCEPTIONS[word]){matched=word;break;}
     }
     if(matched){
-      out+="<ruby>"+esc(matched)+"<rt>"+FURI_EXCEPTIONS[matched]+"</rt></ruby>";
+      out+="<ruby>"+esc(matched)+"<rt>"+kata2hira(FURI_EXCEPTIONS[matched])+"</rt></ruby>";
       i+=matched.length;continue;
     }
     var ch=text[i];
@@ -3517,7 +3522,7 @@ function furiganaHtml(text){
       var on=parts[0],kun=parts[1]||"";
       var next=text[i+1]||"";
       var reading=(kun&&(isHira(next)||!on))?kun:(on||kun);
-      out+="<ruby>"+esc(ch)+"<rt>"+reading+"</rt></ruby>";
+      out+="<ruby>"+esc(ch)+"<rt>"+kata2hira(reading)+"</rt></ruby>";
     }else{
       out+=esc(ch);
     }
