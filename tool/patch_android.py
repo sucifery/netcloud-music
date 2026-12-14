@@ -75,3 +75,155 @@ if _jdk21 and _github_env and pathlib.Path(_jdk21).exists():
         _fh.write(f"JAVA_HOME={_jdk21}\n")
     print("CI JAVA_HOME ->", _jdk21)
 
+
+# --- Foreground service: musik tidak patah/berhenti saat buka app lain ---
+# WebView di latar belakang gampang dibekukan Android/OEM. Foreground
+# service mediaPlayback + partial wake lock menjaga proses tetap hidup
+# selama aplikasi berjalan, seperti aplikasi musik pada umumnya.
+_text = manifest.read_text()
+for _perm in (
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+    "android.permission.POST_NOTIFICATIONS",
+):
+    if _perm not in _text:
+        _text = _text.replace(
+            "<application",
+            f'<uses-permission android:name="{_perm}"/>\n    <application',
+            1,
+        )
+if "PlaybackService" not in _text:
+    _text = _text.replace(
+        "</application>",
+        '        <service android:name=".PlaybackService" '
+        'android:exported="false" '
+        'android:foregroundServiceType="mediaPlayback"/>\n    </application>',
+        1,
+    )
+manifest.write_text(_text)
+
+_main_activities = list(
+    pathlib.Path("android/app/src/main").rglob("MainActivity.kt")
+)
+if _main_activities:
+    _main = _main_activities[0]
+    _main_text = _main.read_text(encoding="utf-8")
+    _pkg = re.search(r"^package\s+([\w.]+)", _main_text, re.M)
+    if _pkg and "PlaybackService" not in _main_text:
+        _service = _main.parent / "PlaybackService.kt"
+        _service.write_text(
+            f"""package {_pkg.group(1)}
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+
+class PlaybackService : Service() {{
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    override fun onCreate() {{
+        super.onCreate()
+        val channelId = "netcloud_playback"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
+            val channel = NotificationChannel(
+                channelId,
+                "Pemutaran musik",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            channel.description = "Menjaga musik tetap berjalan di latar belakang"
+            val manager = getSystemService(NotificationManager::class.java)
+            manager?.createNotificationChannel(channel)
+        }}
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+        val pendingIntent = PendingIntent.getActivity(
+            this, 0, launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
+            Notification.Builder(this, channelId)
+        }} else {{
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }}
+        val notification = builder
+            .setContentTitle("NetCloud Music")
+            .setContentText("Musik tetap berjalan di latar belakang")
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentIntent(pendingIntent)
+            .setOngoing(true)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {{
+            startForeground(
+                1, notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            )
+        }} else {{
+            startForeground(1, notification)
+        }}
+        val powerManager = getSystemService(POWER_SERVICE) as PowerManager
+        wakeLock = powerManager.newWakeLock(
+            PowerManager.PARTIAL_WAKE_LOCK, "NetCloudMusic:playback"
+        ).apply {{ setReferenceCounted(false); acquire() }}
+    }}
+
+    override fun onStartCommand(
+        intent: Intent?, flags: Int, startId: Int
+    ): Int = START_STICKY
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {{
+        wakeLock?.let {{ if (it.isHeld) it.release() }}
+        super.onDestroy()
+    }}
+}}
+""",
+            encoding="utf-8",
+        )
+        _main_text = _main_text.replace(
+            "import io.flutter.embedding.android.FlutterActivity",
+            "import android.content.Intent\n"
+            "import android.os.Build\n"
+            "import android.os.Bundle\n"
+            "import io.flutter.embedding.android.FlutterActivity",
+            1,
+        )
+        _had_body = bool(
+            re.search(r"class MainActivity\s*:\s*FlutterActivity\(\)\s*\{", _main_text)
+        )
+        _main_text = re.sub(
+            r"class MainActivity\s*:\s*FlutterActivity\(\)\s*\{?",
+            """class MainActivity : FlutterActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        try {
+            val intent = Intent(this, PlaybackService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+        } catch (_: Exception) {
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(
+                arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1
+            )
+        }
+    }
+""",
+            _main_text,
+            count=1,
+        )
+        if not _had_body:
+            _main_text = _main_text.rstrip() + "\n}\n"
+        _main.write_text(_main_text, encoding="utf-8")
+        print("patched foreground playback service")

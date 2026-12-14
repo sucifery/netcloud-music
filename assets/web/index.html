@@ -3691,6 +3691,7 @@ function startVisualizer(){
   if(!canvas)return;
   var ctx=canvas.getContext("2d");
   function frame(){
+    if(document.hidden)return; /* hemat CPU saat app di latar belakang */
     var c=document.getElementById("viz");
     if(!c){clearInterval(vizTimer);return;}
     var W=c.width,H=c.height,bars=36,bw=W/bars;
