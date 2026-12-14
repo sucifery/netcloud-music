@@ -2062,6 +2062,7 @@ function ic(name,size){
     sliders:'<path d="M5 7h9M18 7h1M5 17h3M12 17h7"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/><path d="M5 12h13"/>',
     palette:'<path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.9 2-2 0-.7-.4-1.2-.4-1.9 0-.9.8-1.6 1.8-1.6H17a4.5 4.5 0 0 0 4.5-4.5C21.5 6.4 17.2 3 12 3Z"/><circle cx="7.5" cy="10.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="7.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="16.5" cy="10.5" r="1.2" fill="currentColor" stroke="none"/>',
     mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>',
+    micOff:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/><path d="M4 4l16 16"/>',
     wave:'<path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/>',
     arrowLeft:'<path d="M20 12H5"/><path d="m11 6-6 6 6 6"/>',
     cast:'<path d="M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M3 13a6 6 0 0 1 6 6M3 16.5A2.5 2.5 0 0 1 5.5 19"/><circle cx="3.6" cy="19.4" r="1" fill="currentColor" stroke="none"/>',
@@ -3845,7 +3846,7 @@ function viewLyrics(){
   return appbar(L("Lyrics","Lirik lagu"),true)+'<div class="lyrics-wrap">'+
     '<div class="player-pills lyrics-pills">'+
       '<button data-act="open-equalizer">'+ic("sliders",19)+L("Equalizer & effects","Equalizer & efek")+'</button>'+
-      '<button class="karaoke-btn'+(state.karaoke?" on":"")+'" data-act="karaoke-toggle" aria-pressed="'+!!state.karaoke+'" aria-label="'+L("Karaoke: mute vocals","Karaoke: redam vokal")+'" title="'+L("Karaoke: mute vocals","Karaoke: redam vokal")+'">'+ic("mic",20)+'</button>'+
+      '<button class="karaoke-btn'+(state.karaoke?" on":"")+'" data-act="karaoke-toggle" aria-pressed="'+!!state.karaoke+'" aria-label="'+L("Karaoke: mute vocals","Karaoke: redam vokal")+'" title="'+L("Karaoke: mute vocals","Karaoke: redam vokal")+'">'+ic(state.karaoke?"micOff":"mic",20)+'</button>'+
       '<button data-act="back">'+ic("music",19)+L("Back to player","Kembali ke pemutar")+'</button></div>'+
     lines.map(function(l,i){
       return '<button class="lyric-line'+(i===idx?" now":i<idx?" past":"")+'" data-act="lyric-seek" data-id="'+l.time+'">'+
