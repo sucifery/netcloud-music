@@ -1688,7 +1688,7 @@ function ndNormalizeServer(v){
   v=String(v||"").trim().replace(/\s+/g,"");
   if(!v)return "";
   if(!/^https?:\/\//i.test(v)){
-    var local=/^(localhost|127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.|\[)/i.test(v)||/\.local(:|\/|$)/i.test(v)||/:\d+(\/|$)/.test(v);
+    var local=/^(localhost|127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|\[)/i.test(v)||/\.(local|ts\.net)(:|\/|$)/i.test(v)||/:\d+(\/|$)/.test(v);
     v=(local?"http://":"https://")+v;
   }
   v=v.replace(/\/+$/,"").replace(/\/app$/i,"");
